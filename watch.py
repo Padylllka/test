@@ -307,6 +307,15 @@ class Watcher:
         key = (state["id"], state["src"])
         now = time.monotonic()
         if key != self.current:
+            video.evaluate("""v => {
+                const configure = () => {
+                    v.muted = true;
+                    v.playbackRate = 2;
+                };
+                configure();
+                // Players can reset the speed while loading or starting playback.
+                if (v.paused) v.addEventListener("playing", configure, {once: true});
+            }""")
             self.current = key
             self.play_attempt = 0.0
             self.manual = False

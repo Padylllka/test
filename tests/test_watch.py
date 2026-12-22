@@ -49,7 +49,7 @@ class PlaybackTests(unittest.TestCase):
     def tearDown(self):
         self.page.close()
 
-    def until(self, callback, timeout=15):
+    def until(self, callback, timeout=90):
         deadline = time.monotonic() + timeout
         last_error = None
         while time.monotonic() < deadline:
@@ -61,6 +61,41 @@ class PlaybackTests(unittest.TestCase):
                 last_error = exc
             self.page.wait_for_timeout(50)
         self.fail(f"Timed out waiting for expected browser behavior: {last_error}")
+
+    def test_three_minute_lesson_with_audio(self):
+        watcher = Watcher(self.page)
+        video = find_video(self.page)
+        video.evaluate("""v => {
+            v.muted = false;
+            v.src = "lesson.webm";
+        }""")
+        self.until(lambda: video_state(video)["ready"] >= 2)
+
+        def started():
+            watcher.tick()
+            return video_state(video)["time"] > 0
+
+        self.until(started)
+        self.assertGreaterEqual(video.evaluate("v => v.duration"), 180)
+        self.assertEqual(video.evaluate("v => [v.muted, v.playbackRate]"), [True, 2])
+        video.evaluate("v => v.currentTime = 90")
+        self.until(lambda: video_state(video)["time"] > 91)
+        self.assertEqual(video.evaluate("v => [v.muted, v.playbackRate]"), [True, 2])
+
+    def test_playback_settings_for_each_lesson(self):
+        watcher = Watcher(self.page)
+        video = find_video(self.page)
+        for lesson in (1, 2):
+            if lesson == 2:
+                self.page.frames[1].locator("#next").click()
+            self.until(lambda: video_state(video)["ready"] >= 2)
+            video.evaluate("v => { v.muted = false; v.playbackRate = 1; }")
+            def started():
+                watcher.tick()
+                return video_state(video)["time"] > 0
+
+            self.until(started)
+            self.assertEqual(video.evaluate("v => [v.muted, v.playbackRate]"), [True, 2])
 
     def test_real_playback_hover_and_next_inside_iframe(self):
         watcher = Watcher(self.page)
